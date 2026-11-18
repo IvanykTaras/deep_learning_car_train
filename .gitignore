@@ -1,0 +1,53 @@
+# Downloaded datasets and generated images
+/data/
+
+# Python virtual environments, bytecode, and tool caches
+/.venv/
+/venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Jupyter notebook checkpoints
+.ipynb_checkpoints/
+
+# PyCharm settings and local Junie memory
+/.idea/
+/.junie/memory/
+
+# macOS Finder metadata and AppleDouble files
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Icon?
+
+# macOS volume and network share metadata
+.DocumentRevisions-V100/
+.fseventsd/
+.Spotlight-V100/
+.TemporaryItems/
+.Trashes/
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+.AppleDB/
+.AppleDesktop/
+Network Trash Folder/
+Temporary Items/
+.apdisk
+
+# Local environment variables and Kaggle credentials
+.env
+.env.*
+!.env.example
+kaggle.json
+
+# Model weights, checkpoints, and local training logs
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+/wandb/
+/runs/
