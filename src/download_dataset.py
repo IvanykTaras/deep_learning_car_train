@@ -1,8 +1,10 @@
 import kagglehub
 from pathlib import Path
-from typing import TypedDict
+from dataclasses import dataclass
+# from typing import TypedDict
 
-class DatasetPaths(TypedDict):
+@dataclass
+class DatasetPaths:
     root: Path
     train: Path
     test: Path
@@ -25,11 +27,9 @@ def download_car_images_dataset() -> DatasetPaths:
 
         print(f"Dataset downloaded to {downloaded_dataset_path}")
 
-    return {
-        "root": dataset_path,
-        "train": (dataset_path / "/car_data/car_data/train").resolve(),
-        "test": (dataset_path / "/car_data/car_data/test").resolve(),
-    }
+    return DatasetPaths(
+        root = dataset_path,
+        train = dataset_path / "car_data/car_data/train",
+        test = dataset_path / "car_data/car_data/test",
+    )
 
-
-download_car_images_dataset()
