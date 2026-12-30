@@ -1,5 +1,6 @@
+from math import radians, tan
 import pandas as pd
-from PIL import Image
+from PIL import Image, ImageEnhance, ImageOps
 from torch.utils.data import Dataset
 
 from .image_crop import crop_image
@@ -37,7 +38,28 @@ class CarImageDataset(Dataset):
         with Image.open(row["image_path"]) as image:
             if "box" in row:
                 image = crop_image(image, **row["box"])
-            image_tensor = self.transform(image.convert("RGB"))
+            image = image.convert("RGB")
+            change = row.get("change")
+            if change == "mirror":
+                image = ImageOps.mirror(image)
+            elif change == "brighten":
+                image = ImageEnhance.Brightness(image).enhance(1.15)
+            elif change == "shear":
+                # Ścinanie poziome wokół środka. Odbite brzegi zamiast czarnych klinów.
+                width, height = image.size
+                slope = tan(radians(6))
+                margin = int(height * slope / 2) + 2
+                padded = Image.new("RGB", (width + 2 * margin, height))
+                padded.paste(image, (margin, 0))
+                flipped = ImageOps.mirror(image)
+                padded.paste(flipped, (margin - width, 0))
+                padded.paste(flipped, (margin + width, 0))
+                image = padded.transform(
+                    image.size, Image.Transform.AFFINE,
+                    (1, slope, margin - slope * height / 2, 0, 1, 0),
+                    resample=Image.Resampling.BICUBIC,
+                )
+            image_tensor = self.transform(image)
 
         label = self.class_to_idx[row["class_name"]]
         return image_tensor, label

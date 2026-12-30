@@ -69,12 +69,6 @@ def run_experiment(name, make_model, epochs=5):
     val_loader = DataLoader(validation, batch_size=32)
     print(f"Przygotowanie danych: {perf_counter() - start:.1f} s", flush=True)
 
-    def inputs(batch):
-        batch = batch.to(device)
-        if name in ENCODERS:
-            return batch
-        return batch.float() / 127.5 - 1
-
     results = []
     folder = Path("output/few_shot")
     folder.mkdir(parents=True, exist_ok=True)
@@ -89,49 +83,11 @@ def run_experiment(name, make_model, epochs=5):
             if shots is not None:
                 indices = shuffled.groupby("class_name").head(shots).index
             subset = torch.utils.data.Subset(dataset, sorted(indices))
-            loader = DataLoader(subset, batch_size=32, shuffle=True,
-                                generator=torch.Generator().manual_seed(4021))
-            torch.manual_seed(4021)
-            model = make_model(len(classes)).to(device)
-            if name == "CNN":
-                optimizer = torch.optim.SGD(model.parameters(), lr=0.001, momentum=0.9)
-            else:
-                optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
-            criterion = nn.CrossEntropyLoss()
-            start = perf_counter()
-            for epoch in range(epochs):
-                model.train()
-                for images, labels in loader:
-                    optimizer.zero_grad()
-                    loss = criterion(model(inputs(images)), labels.to(device))
-                    loss.backward()
-                    optimizer.step()
-            if device.type == "mps":
-                torch.mps.synchronize()
-            seconds = perf_counter() - start
-            model.eval()
-            correct = 0
-            loss_sum = 0
-            with torch.no_grad():
-                for images, labels in val_loader:
-                    scores = model(inputs(images)).cpu()
-                    correct += (scores.argmax(1) == labels).sum().item()
-                    loss_sum += criterion(scores, labels).item() * len(labels)
-            results.append({
-                "model": name,
-                "shots": shots or "pełny",
-                "seed": seed,
-                "images": len(indices),
-                "epochs": epochs,
-                "steps": epochs * len(loader),
-                "seconds": seconds,
-                "val_size": len(val),
-                "val_loss": loss_sum / len(val),
-                "correct": correct,
-                "accuracy": 100 * correct / len(val),
-            })
+            row = train_trial(name, make_model, len(classes), subset, val_loader,
+                              device, epochs, seed, shots)
+            results.append(row)
             pd.DataFrame(results).to_csv(folder / f"{name}.csv", index=False)
-            print(seed, shots or "pełny", correct, f"{seconds:.1f} s", flush=True)
+            print(seed, shots or "pełny", row["correct"], f"{row['seconds']:.1f} s", flush=True)
     return pd.DataFrame(results)
 
 
@@ -162,3 +118,53 @@ def compare_models():
             fig.savefig("output/few_shot/comparison.png", dpi=150)
             return fig
     print("Wspólny wykres pojawi się po zakończeniu eksperymentów w czterech notebookach.")
+
+
+def train_trial(name, make_model, num_classes, subset, val_loader, device, epochs, seed, shots):
+    def inputs(batch):
+        batch = batch.to(device)
+        if name in ENCODERS:
+            return batch
+        return batch.float() / 127.5 - 1
+
+    loader = DataLoader(subset, batch_size=32, shuffle=True,
+                        generator=torch.Generator().manual_seed(4021))
+    torch.manual_seed(4021)
+    model = make_model(num_classes).to(device)
+    if name == "CNN":
+        optimizer = torch.optim.SGD(model.parameters(), lr=0.001, momentum=0.9)
+    else:
+        optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
+    criterion = nn.CrossEntropyLoss()
+    start = perf_counter()
+    for epoch in range(epochs):
+        model.train()
+        for images, labels in loader:
+            optimizer.zero_grad()
+            loss = criterion(model(inputs(images)), labels.to(device))
+            loss.backward()
+            optimizer.step()
+    if device.type == "mps":
+        torch.mps.synchronize()
+    seconds = perf_counter() - start
+    model.eval()
+    correct = 0
+    loss_sum = 0
+    with torch.no_grad():
+        for images, labels in val_loader:
+            scores = model(inputs(images)).cpu()
+            correct += (scores.argmax(1) == labels).sum().item()
+            loss_sum += criterion(scores, labels).item() * len(labels)
+    return {
+        "model": name,
+        "shots": shots or "pełny",
+        "seed": seed,
+        "images": len(subset),
+        "epochs": epochs,
+        "steps": epochs * len(loader),
+        "seconds": seconds,
+        "val_size": len(val_loader.dataset),
+        "val_loss": loss_sum / len(val_loader.dataset),
+        "correct": correct,
+        "accuracy": 100 * correct / len(val_loader.dataset),
+    }
